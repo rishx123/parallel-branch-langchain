@@ -1,0 +1,53 @@
+from lanchain_oepnai import ChatOpenAI
+from langchain.prompts import ChatPromptTemplate
+from dotenv import load_dotenv
+from lanchain.schema.runnable import RunnableLambda, RunnableParallel
+
+load_dotenv()
+model=ChatOpenAI(model="gpt-40")
+prompt_template=ChatPromptTemplate.from_messages(
+    [
+        ("system", "you are a smart product reviewer"),
+        ("human", "review about {product_name}"),
+    ]
+)
+def analze_pros(features):
+    pros_prompt=ChatPromptTemplate.from_messages(
+        [
+            ("system","list pros the product"),
+            ("human","list all the pros of the features {features}"),
+        ]
+    )
+    return pros_prompt.format_prompt(features=features)
+def analyze_cons(features):
+    cons_template=ChatPromptTemplate.from_messages(
+        [
+            ("system", "you are a smart product reviewer"),
+            ("human", "list all the consof the feature{feature}"),
+        ]
+    )
+    return cons_template.format_prompt(features=features)
+
+def combine_pros_cons(pros, cons):
+    return f"pros: \n {pros}\n, cons: \n {cons} \n"
+
+pros_branch_chain= (
+    RunnableLambda(lambda x: analze_pros(x))|model|StrOutputParser()
+)
+cons_branch_chain=(
+    RunnableLambda(lambda x: analyze_cons(x)) | model | StrOutputParser()
+)
+
+chain = (
+    prompt_template
+    | model
+    | StrOutputParser()
+    | RunnableParallel(branches={"pros": pros_branch_chain, "cons": cons_branch_chain})
+    | RunnableLambda(lambda x: combine_pros_cons(x["branches"]["pros"], x["branches"]["cons"]))
+)
+
+# Run the chain
+result = chain.invoke({"product_name": "MacBook Pro"})
+
+# Output
+print(result)
